@@ -24,6 +24,12 @@ class Hud extends PositionComponent with HasGameReference<AlaifGame> {
   static final TextPaint _labelPaint = TextPaint(style: AlaifType.label);
   static final TextPaint _scorePaint = TextPaint(style: AlaifType.scoreHud);
 
+  // Built once: the word is drawn every frame.
+  static final _doneLetterPaint = _wordLetterPaint(AlaifColors.gold);
+  static final _targetLetterPaint = _wordLetterPaint(AlaifColors.ink);
+  static final _pendingLetterPaint =
+      _wordLetterPaint(AlaifColors.ink.withValues(alpha: 0.3));
+
   static TextPaint _wordLetterPaint(ui.Color color) =>
       TextPaint(style: TextStyle(
         fontFamily: AlaifFonts.arabic,
@@ -104,18 +110,18 @@ class Hud extends PositionComponent with HasGameReference<AlaifGame> {
     const spacing = 52.0;
     final totalWidth = (word.length - 1) * spacing;
     final centerX = size.x / 2;
-    final y = livesRowCenterY + 30;
+    // Clear of the score block, which a five-letter word would overlap.
+    final y = livesRowCenterY + 56;
 
     for (var i = 0; i < word.length; i++) {
       // RTL visual order: index 0 is rightmost
       final x = centerX + totalWidth / 2 - i * spacing;
-      final color = i < targetIndex
-          ? AlaifColors.hairline
+      final paint = i < targetIndex
+          ? _doneLetterPaint
           : i == targetIndex
-              ? AlaifColors.ink
-              : AlaifColors.hairline.withAlpha(102); // ~40%
-      _wordLetterPaint(color)
-          .render(canvas, word[i], Vector2(x, y), anchor: Anchor.topCenter);
+              ? _targetLetterPaint
+              : _pendingLetterPaint;
+      paint.render(canvas, word[i], Vector2(x, y), anchor: Anchor.topCenter);
     }
   }
 }

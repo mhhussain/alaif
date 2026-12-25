@@ -57,7 +57,12 @@ class _GameHostState extends State<_GameHost> {
   @override
   Widget build(BuildContext context) {
     _game.safePadding = MediaQuery.paddingOf(context);
-    return GameWidget<AlaifGame>(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_game.handleBack()) SystemNavigator.pop();
+      },
+      child: GameWidget<AlaifGame>(
       game: _game,
       overlayBuilderMap: {
         'menu': (context, game) => MenuOverlay(game: game),
@@ -67,6 +72,7 @@ class _GameHostState extends State<_GameHost> {
         'howTo': (context, game) => HowToOverlay(game: game),
         'settings': (context, game) => SettingsOverlay(game: game),
       },
+      ),
     );
   }
 }

@@ -11,6 +11,12 @@ class GameOverOverlay extends StatelessWidget {
 
   final AlaifGame game;
 
+  /// Best for the mode just played, read after this run's score is stored.
+  Future<int> _best() async {
+    await game.newBest;
+    return game.highScores.read(mode: game.mode);
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -35,10 +41,15 @@ class GameOverOverlay extends StatelessWidget {
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: AlaifSpacing.lg),
-                      const Text(
-                        'FINAL SCORE',
-                        style: AlaifType.label,
-                        textAlign: TextAlign.center,
+                      FutureBuilder<bool>(
+                        future: game.newBest,
+                        builder: (context, snapshot) => Text(
+                          snapshot.data ?? false ? 'NEW BEST' : 'FINAL SCORE',
+                          style: snapshot.data ?? false
+                              ? AlaifType.label.copyWith(color: AlaifColors.gold)
+                              : AlaifType.label,
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                       const SizedBox(height: AlaifSpacing.xs),
                       Text(
@@ -56,7 +67,7 @@ class GameOverOverlay extends StatelessWidget {
                                   const Text('BEST', style: AlaifType.label),
                                   const SizedBox(height: AlaifSpacing.xs),
                                   FutureBuilder<int>(
-                                    future: game.highScores.read(),
+                                    future: _best(),
                                     builder: (context, snapshot) => Text(
                                       formatScore(snapshot.data ?? 0),
                                       style: AlaifType.scoreHud.copyWith(

@@ -15,15 +15,19 @@ class HighScoreStore {
     }
   }
 
-  Future<void> submit(int score, {GameMode mode = GameMode.classic}) async {
+  /// Stores [score] if it beats the best for [mode]; returns whether it did.
+  Future<bool> submit(int score, {GameMode mode = GameMode.classic}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final key = _key(mode);
       if (score > (prefs.getInt(key) ?? 0)) {
         await prefs.setInt(key, score);
+        return true;
       }
+      return false;
     } catch (_) {
       // A lost high score must never crash gameplay.
+      return false;
     }
   }
 }

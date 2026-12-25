@@ -5,6 +5,7 @@ import 'dart:ui';
 import 'package:flame/game.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, EdgeInsets, SizedBox;
 
+import '../core/difficulty_curve.dart';
 import '../core/game_rules.dart';
 import '../core/glyph_atlas.dart';
 import '../core/hit_test.dart';
@@ -28,7 +29,9 @@ import 'surge_scheduler.dart';
 import '../core/game_mode.dart';
 import '../core/word_list.dart';
 import '../core/word_state.dart';
+import 'life_lost_flash.dart';
 import 'word_builder_spawner.dart';
+import 'word_callout.dart';
 
 class AlaifGame extends FlameGame {
   AlaifGame({
@@ -65,6 +68,13 @@ class AlaifGame extends FlameGame {
   double _wordPauseRemaining = 0;
   bool get isWordPaused => _wordPauseRemaining > 0;
   Vector2? _lastSlicePosition;
+
+  /// Difficulty stage last announced to the player (classic mode).
+  Stage _announcedStage = kCalm;
+
+  /// Completes with whether the finished run set a new best for its mode.
+  /// Null until a run has ended.
+  Future<bool>? newBest;
 
   /// Remaining real-time milliseconds of the current hit-stop. While > 0,
   /// [update] scales the simulation `dt` by [AlaifMotion.hitStopScale].
@@ -110,6 +120,10 @@ class AlaifGame extends FlameGame {
     rules.reset();
     wordState.reset();
     _wordPauseRemaining = 0;
+    _hitStopRemainingMs = 0;
+    _lastSlicePosition = null;
+    _announcedStage = kCalm;
+    newBest = null;
     _clearGameplayComponents();
     if (_mode == GameMode.wordBuilder) {
       add(WordBuilderSpawner());
@@ -140,24 +154,42 @@ class AlaifGame extends FlameGame {
         : scoreState.score < 900
             ? fourLetterWords
             : fiveLetterWords;
-    wordState.setWord(bucket[_random.nextInt(bucket.length)]);
+    // Never serve the same word twice in a row.
+    final previous = wordState.currentWord;
+    final choices = bucket.where((w) => w != previous).toList();
+    wordState.setWord(choices[_random.nextInt(choices.length)]);
   }
 
   void _completeWord() {
     scoreState.addPoints(wordState.pointsForCurrentWord);
-    children.whereType<LetterComponent>().toList().forEach((c) => c.removeFromParent());
+    for (final letter in children.whereType<LetterComponent>().toList()) {
+      // Removal is deferred by Flame, so also mark the leftovers as spent:
+      // the rest of this swipe must not count them as wrong cuts.
+      letter.sliced = true;
+      letter.removeFromParent();
+    }
+    add(WordCallout(
+      word: wordState.currentWord,
+      meaning: wordMeanings[wordState.currentWord] ?? '',
+    ));
     audio.playCombo();
     _wordPauseRemaining = 0.5;
   }
+
+  /// Whether [letter] is the one the player should cut now. Compares the
+  /// character, not the index, so either ل of ليل is accepted.
+  bool isTargetLetter(LetterComponent letter) =>
+      !wordState.wordComplete && letter.letter == wordState.currentTarget;
 
   /// Called by BladeTrail for each new swipe segment.
   void trySlice(Vector2 from, Vector2 to) {
     if (!_playing) return;
     for (final letter in children.whereType<LetterComponent>().toList()) {
+      if (!_playing) return; // a wrong cut may have ended the run
       if (letter.sliced) continue;
       if (segmentHitsCircle(from, to, letter.position, letter.hitRadius)) {
         if (_mode == GameMode.wordBuilder) {
-          _sliceLetterWordBuilder(letter);
+          _sliceLetterWordBuilder(letter, from, to);
         } else {
           _sliceLetter(letter, from, to);
         }
@@ -165,12 +197,16 @@ class AlaifGame extends FlameGame {
     }
     if (_mode == GameMode.classic) {
       for (final bomb in children.whereType<BombComponent>().toList()) {
+        if (!_playing) return;
+        if (bomb.sliced) continue;
         if (segmentHitsCircle(from, to, bomb.position, bomb.hitRadius)) {
           add(InkBurstComponent(particles: spawnBombBurst(bomb.position, _random)));
+          bomb.sliced = true;
           bomb.removeFromParent();
           rules.onBombSliced();
           haptics.onBomb();
           audio.playBomb();
+          add(LifeLostFlash());
           _checkGameOver();
         }
       }
@@ -182,13 +218,28 @@ class AlaifGame extends FlameGame {
   void endSwipe() {
     final hits = scoreState.hitsInSwipe;
     scoreState.endSwipe();
-    if (!_playing || hits < ScoreState.comboThreshold) return;
+    if (!_playing) return;
+    _announceStage();
+    if (hits < ScoreState.comboThreshold) return;
     final at = _lastSlicePosition;
     if (at != null) {
       add(InkBurstComponent(particles: spawnComboBurst(at, _random)));
     }
-    add(ComboCallout(text: ComboCallout.comboText(hits)));
+    final healed =
+        hits >= GameRules.lifeRegainCombo && rules.regainLife();
+    final text = ComboCallout.comboText(hits);
+    add(ComboCallout(text: healed ? '$text · life restored' : text));
     audio.playCombo();
+  }
+
+  /// Names the new stage once when the score crosses into it, so the jump in
+  /// pace reads as progress.
+  void _announceStage() {
+    if (_mode != GameMode.classic) return;
+    final stage = stageFor(scoreState.score);
+    if (stage.name == _announcedStage.name) return;
+    _announcedStage = stage;
+    add(ComboCallout(text: stage.name, centerY: 210, durationMs: 1400));
   }
 
   /// Shared upward "pop" velocity (px/s) added to both halves' separation.
@@ -206,6 +257,11 @@ class AlaifGame extends FlameGame {
       particles: spawnCutBurst(letter.position, _random),
     ));
 
+    _addHalves(letter, swipeFrom, swipeTo);
+  }
+
+  /// Throws the two cut halves of [letter] apart along the swipe.
+  void _addHalves(LetterComponent letter, Vector2 swipeFrom, Vector2 swipeTo) {
     // Cut direction follows the swipe in WORLD space; degenerate
     // (zero-length) segments fall back to a horizontal cut. The cut always
     // passes through the card's center (the component's local center,
@@ -258,12 +314,15 @@ class AlaifGame extends FlameGame {
     ));
   }
 
-  void _sliceLetterWordBuilder(LetterComponent letter) {
+  void _sliceLetterWordBuilder(
+      LetterComponent letter, Vector2 swipeFrom, Vector2 swipeTo) {
     letter.sliced = true;
     letter.removeFromParent();
     add(InkBurstComponent(particles: spawnCutBurst(letter.position, _random)));
 
-    if (letter.wordIndex == wordState.targetIndex) {
+    _addHalves(letter, swipeFrom, swipeTo);
+
+    if (isTargetLetter(letter)) {
       haptics.onSlice();
       audio.playSlice();
       _hitStopRemainingMs = AlaifMotion.hitStopMs.toDouble();
@@ -273,6 +332,7 @@ class AlaifGame extends FlameGame {
       haptics.onBomb();
       audio.playBomb();
       rules.onLetterMissed();
+      add(LifeLostFlash());
       _checkGameOver();
     }
   }
@@ -291,11 +351,13 @@ class AlaifGame extends FlameGame {
 
       for (final letter in children.whereType<LetterComponent>().toList()) {
         if (!letter.entered && letter.position.y < size.y) letter.entered = true;
+        if (letter.sliced) continue;
         if (letter.entered && letter.position.y > size.y + 120) {
           letter.removeFromParent();
           if (_mode == GameMode.classic ||
-              letter.wordIndex == wordState.targetIndex) {
+              isTargetLetter(letter)) {
             rules.onLetterMissed();
+            add(LifeLostFlash());
             haptics.onMiss();
             audio.playMiss();
             _checkGameOver();
@@ -327,7 +389,8 @@ class AlaifGame extends FlameGame {
   void _checkGameOver() {
     if (!rules.isGameOver || !_playing) return;
     _playing = false;
-    unawaited(highScores.submit(scoreState.score, mode: _mode)); // fire-and-forget by design
+    scoreState.endSwipe(); // bank letters cut earlier in the fatal swipe
+    newBest = highScores.submit(scoreState.score, mode: _mode);
     overlays.remove('controls');
     overlays.add('gameOver');
   }
@@ -369,6 +432,25 @@ class AlaifGame extends FlameGame {
     overlays.add(_settingsReturnOverlay);
   }
 
+  /// Android back: step out one level at a time. Returns false on the menu,
+  /// where the caller should leave the app.
+  bool handleBack() {
+    if (overlays.isActive('settings')) {
+      closeSettings();
+    } else if (overlays.isActive('howTo')) {
+      closeHowTo();
+    } else if (overlays.isActive('paused')) {
+      resumeFromPause();
+    } else if (overlays.isActive('gameOver')) {
+      quitToMenu();
+    } else if (_playing) {
+      pauseGame();
+    } else {
+      return false;
+    }
+    return true;
+  }
+
   /// Remove all run-scoped components (glyphs, halves, spawners, schedulers).
   void _clearGameplayComponents() {
     children
@@ -376,6 +458,9 @@ class AlaifGame extends FlameGame {
             c is LetterComponent ||
             c is BombComponent ||
             c is SlicedHalf ||
+            c is ComboCallout ||
+            c is WordCallout ||
+            c is LifeLostFlash ||
             c is Spawner ||
             c is SurgeScheduler ||
             c is WordBuilderSpawner)
@@ -400,7 +485,7 @@ class AlaifGame extends FlameGame {
     if (state != AppLifecycleState.resumed) {
       pauseGame();
       audio.pauseBackgroundMusic();
-    } else if (!overlays.isActive('paused')) {
+    } else if (!paused && !overlays.isActive('paused')) {
       audio.resumeBackgroundMusic();
     }
   }

@@ -38,6 +38,10 @@ class BombComponent extends PositionComponent {
   double _age = 0;
   bool entered = false;
 
+  /// Set the instant this bomb is cut; removal is deferred by Flame, so this
+  /// stops one swipe from charging two lives for the same bomb.
+  bool sliced = false;
+
   /// Circular hit approximation using half-width; tall glyphs have a smaller vertical hit extent by design.
   double get hitRadius => size.x / 2;
 

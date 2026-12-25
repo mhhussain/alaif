@@ -4,6 +4,7 @@
 - [[game-vision]] — core vision, constraints, and open questions for the Arabic Fruit Ninja game. (2026-06-09)
 
 ## Decisions
+- [[gameplay-polish]] — bug fixes, Word Builder pacing and meanings, life regain, and unbuilt ideas. (2026-12-25)
 - [[word-builder-mode]] — Word Builder mode: ordered word slicing, scoring tiers, score-ramped buckets, no bombs, HUD word display. (2026-07-14)
 
 ## Research
