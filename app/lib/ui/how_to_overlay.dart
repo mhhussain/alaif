@@ -45,7 +45,7 @@ class HowToOverlay extends StatelessWidget {
                           painter: _ComboDotsPainter(),
                           title: 'Chain combos',
                           body:
-                              'Cut three or more in one swipe for bonus gold dust.',
+                              'Cut several in one swipe to multiply points. Five or more win back a lost life.',
                         ),
                         const SizedBox(height: AlaifSpacing.xl),
                         const _HowToRow(
@@ -53,6 +53,14 @@ class HowToOverlay extends StatelessWidget {
                           title: 'Avoid the bombs',
                           body: 'Slicing a seal-ringed bomb costs you a life.',
                         ),
+                        const SizedBox(height: AlaifSpacing.xl),
+                        const _HowToRow(
+                          painter: _WordSlotsPainter(),
+                          title: 'Build words',
+                          body:
+                              'In Word Builder, cut the letters in order, right to left.',
+                        ),
+                        const SizedBox(height: AlaifSpacing.xl),
                         const Spacer(),
                         SizedBox(
                           width: double.infinity,
@@ -171,6 +179,32 @@ class _ComboDotsPainter extends CustomPainter {
     canvas.drawCircle(Offset(size.width * 0.35, size.height * 0.28), 1.5, dust);
     canvas.drawCircle(Offset(size.width * 0.6, size.height * 0.22), 2, dust);
     canvas.drawCircle(Offset(size.width * 0.8, size.height * 0.34), 1.5, dust);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Three letter slots filling from the right.
+class _WordSlotsPainter extends CustomPainter {
+  const _WordSlotsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (var i = 0; i < 3; i++) {
+      final rect = Rect.fromCenter(
+        center: Offset(size.width * (0.75 - 0.25 * i), size.height / 2),
+        width: 11,
+        height: 16,
+      );
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..color = i == 0 ? AlaifColors.gold : AlaifColors.ink
+          ..style = i == 0 ? PaintingStyle.fill : PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
   }
 
   @override

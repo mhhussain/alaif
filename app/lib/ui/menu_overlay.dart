@@ -84,21 +84,12 @@ class MenuOverlay extends StatelessWidget {
                             ),
                           ),
                           const Spacer(),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              const Text('BEST', style: AlaifType.label),
-                              const Spacer(),
-                              FutureBuilder<int>(
-                                future: game.highScores.read(),
-                                builder: (context, snapshot) => Text(
-                                  formatScore(snapshot.data ?? 0),
-                                  style: AlaifType.scoreHud.copyWith(
-                                    fontSize: 24,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          _BestRow(game: game, label: 'BEST', mode: GameMode.classic),
+                          const SizedBox(height: AlaifSpacing.xs),
+                          _BestRow(
+                            game: game,
+                            label: 'WORD BUILDER BEST',
+                            mode: GameMode.wordBuilder,
                           ),
                           const SizedBox(height: AlaifSpacing.lg),
                           SizedBox(
@@ -140,6 +131,33 @@ class MenuOverlay extends StatelessWidget {
                 );
               },
             ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One label and high score line for [mode].
+class _BestRow extends StatelessWidget {
+  const _BestRow({required this.game, required this.label, required this.mode});
+
+  final AlaifGame game;
+  final String label;
+  final GameMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(label, style: AlaifType.label),
+        const Spacer(),
+        FutureBuilder<int>(
+          future: game.highScores.read(mode: mode),
+          builder: (context, snapshot) => Text(
+            formatScore(snapshot.data ?? 0),
+            style: AlaifType.scoreHud.copyWith(fontSize: 24),
           ),
         ),
       ],

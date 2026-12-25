@@ -1,5 +1,8 @@
 # Log
 
+## [2026-12-25] decision | Gameplay polish pass
+Filed [[gameplay-polish]]: life-loss and scoring bug fixes, Word Builder letter matching and pacing, word meanings, life regain on 5+ chains, new-best label, Android back handling. Supersedes the index-based target match and flat 2.0 s cluster interval in [[word-builder-mode]].
+
 ## [2026-07-14] decision | Word Builder mode decisions filed + review fixes
 Filed [[word-builder-mode]] decision page for branch feature/word-builder-mode (ordered slicing, 100/150/200 scoring tiers, 300/900 score buckets, no bombs, [1,3] clusters, target-only miss penalty, mode-keyed high scores). Two-axis code review applied: HUD word display enlarged 24px/32 to 40px/52 with topCenter anchor (was off-center at top-left anchor), launch physics deduplicated into lib/game/launch_arc.dart, run-cleanup filter extracted to _clearGameplayComponents, menu button renamed "Builder Mode" to "Word Builder", unused imports removed. 195 tests passing, analyze clean.
 
